@@ -175,6 +175,48 @@ distribution of positive and negative samples.
 Feature collection and model training took approximately
 9.69 minutes on the Kaggle CPU runtime.
 
+### Model calibration
+
+The enhanced model was calibrated using 168 videos
+that were excluded from model training.
+
+Action-specific probability thresholds and minimum event
+durations were selected using the calibration set.
+Calibration settings were obtained for 34 behavior categories.
+Actions without positive calibration support use a default
+threshold of 0.5 and no minimum duration filter.
+
+### Independent evaluation
+
+Both models were evaluated on 168 independent videos
+that were not used for training or calibration.
+
+| Model | Local Macro Frame F1 |
+|---|---:|
+| Random Forest | 0.242186 |
+| Histogram Gradient Boosting | 0.383037 |
+
+The enhanced model improved the local macro F1-score
+by approximately 58.16%, with an absolute increase
+of 0.140851.
+
+The enhanced model achieved higher average F1-scores
+across all 19 evaluated laboratories.
+
+The largest action-level improvement was observed for
+shepherd behavior (+0.3106), while intromit showed
+the largest decrease (-0.0622).
+
+Performance remains limited by rare behavior categories,
+class imbalance, and differences in laboratory tracking
+configurations.
+
+The complete training, calibration, and evaluation
+experiment took approximately 13.5 minutes on Kaggle.
+
+These local evaluation results are distinct from the
+official Kaggle competition scores.
+
 ### Environment and execution
 
 The Assignment 2 notebook supports Kaggle, Google Colab and local Jupyter. The official MABe dataset is the input. On Kaggle, the competition data is attached to a CPU runtime (Accelerator: None, Internet: Off). In Colab, the dataset is downloaded with the `KAGGLE_API_TOKEN` secret or located through `MABE_DATA_DIR`. Local execution uses the packages in `requirements.txt` and the data directory.
@@ -233,6 +275,11 @@ The Assignment 2 notebook has been tested using synthetic tracking and annotatio
 - 2026-12-26: Trained 37 Random Forest classifiers using five baseline features.
 - 2026-12-26: Trained 37 Histogram Gradient Boosting classifiers using 35 extended features.
 - 2026-12-26: Analyzed positive and negative training sample distributions across all behavior categories.
+- 2026-12-26: Calibrated action-specific probability thresholds and minimum event durations using 168 videos.
+- 2026-12-26: Evaluated both models on 168 independent videos.
+- 2026-12-26: Achieved local macro frame F1-scores of 0.242186 with Random Forest and 0.383037 with Histogram Gradient Boosting.
+- 2026-12-26: Observed a relative F1 improvement of approximately 58.16%.
+- 2026-12-26: Compared model performance across behavior categories and 19 laboratories.
 ## Kaggle submission status
 
 The Assignment 1 notebook was successfully submitted to the **MABe Challenge – Social Action Recognition in Mice** as a late submission.
