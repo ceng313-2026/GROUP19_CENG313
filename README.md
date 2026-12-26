@@ -141,6 +141,14 @@ CalMS21_supplemental is the largest annotated source,
 with 297 videos. The distribution of available annotations
 differs across laboratories and behavior categories.
 
+### Feature engineering
+
+The five centroid-based competition features are expanded to 35 features, including anatomical distances, relative velocity, acceleration, body orientation and trailing movement statistics over 0.25 and 1 second. Spatial measurements are normalized using the recording metadata. Missing anatomical landmarks remain missing rather than being interpreted as zero distances.
+
+Feature extraction was examined on video 705948978, containing four tracked mice and 18,011 frames for the selected mouse pair.
+
+The nose-to-neck distance had 86.25% missing values in this example. Missing landmark measurements vary across body parts, and unusually high speed and acceleration values indicate limitations in tracking quality. These observations describe the selected example, not the entire dataset.
+
 ### Environment and execution
 
 The Assignment 2 notebook supports Kaggle, Google Colab and local Jupyter. The official MABe dataset is the input. On Kaggle, the competition data is attached to a CPU runtime (Accelerator: None, Internet: Off). In Colab, the dataset is downloaded with the `KAGGLE_API_TOKEN` secret or located through `MABE_DATA_DIR`. Local execution uses the packages in `requirements.txt` and the data directory.
@@ -190,6 +198,11 @@ The Assignment 2 notebook has been tested using synthetic tracking and annotatio
 - 2026-12-26: Analyzed the coverage of 847 annotated videos and 37 behavior categories.
 - 2026-12-26: Created laboratory-based training, calibration, and evaluation splits containing 511, 168, and 168 videos, respectively.
 - 2026-12-26: Verified data preparation and split distributions in Kaggle.
+- 2026-12-26: Expanded the baseline representation from 5 to 35 features.
+- 2026-12-26: Added anatomical distances, relative motion, acceleration, and orientation features.
+- 2026-12-26: Calculated temporal movement statistics over 0.25-second and 1-second windows.
+- 2026-12-26: Analyzed feature availability and missing values using a four-mouse recording.
+- 2026-12-26: Verified feature extraction and visualizations in Kaggle.
 ## Kaggle submission status
 
 The Assignment 1 notebook was successfully submitted to the **MABe Challenge – Social Action Recognition in Mice** as a late submission.
