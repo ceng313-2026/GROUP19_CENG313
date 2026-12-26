@@ -217,6 +217,21 @@ experiment took approximately 13.5 minutes on Kaggle.
 These local evaluation results are distinct from the
 official Kaggle competition scores.
 
+### Final model and submission
+
+Following independent evaluation, the enhanced model
+was retrained using samples from all three video partitions,
+covering 847 annotated training videos.
+
+Action-specific calibration settings were retained
+for final inference.
+
+The public preview test video produced 1,281 predicted
+behavior intervals across seven behavior categories.
+
+The generated submission.csv was validated according
+to the competition's required format and interval constraints.
+
 ### Environment and execution
 
 The Assignment 2 notebook supports Kaggle, Google Colab and local Jupyter. The official MABe dataset is the input. On Kaggle, the competition data is attached to a CPU runtime (Accelerator: None, Internet: Off). In Colab, the dataset is downloaded with the `KAGGLE_API_TOKEN` secret or located through `MABE_DATA_DIR`. Local execution uses the packages in `requirements.txt` and the data directory.
@@ -225,12 +240,16 @@ The source modules embedded in the notebook match the accompanying `src/` files.
 
 ### Results
 
-| Assignment | Public score | Private score | Status |
-|---|---:|---:|---|
-| Assignment 1 | 0.19871 | 0.18551 | Successful late submission |
-| Assignment 2 | Pending | Pending | Not yet scored |
+| Assignment   | Public Score | Private Score |
+|--------------|-------------:|--------------:|
+| Assignment 1 |      0.19871 |       0.18551 |
+| Assignment 2 |      0.31493 |       0.28425 |
+| Improvement  |       58.49% |        53.23% |
 
-The Assignment 2 notebook has been tested using synthetic tracking and annotation data. Performance on the official dataset is not yet verified. The initial Assignment 2 implementation and documentation were prepared with AI assistance.
+Both assignments were successfully evaluated by Kaggle.
+
+Kaggle notebook:
+https://www.kaggle.com/code/zeybekefe/group19-assignment2.
 
 ## Progress Log
 - 2026-10-11: Created the GitHub repository and initialized the project.
@@ -280,6 +299,10 @@ The Assignment 2 notebook has been tested using synthetic tracking and annotatio
 - 2026-12-26: Achieved local macro frame F1-scores of 0.242186 with Random Forest and 0.383037 with Histogram Gradient Boosting.
 - 2026-12-26: Observed a relative F1 improvement of approximately 58.16%.
 - 2026-12-26: Compared model performance across behavior categories and 19 laboratories.
+- 2026-12-27: Verified the final enhanced model on the official competition dataset.
+- 2026-12-27: Generated and validated submission.csv containing 1,281 predicted intervals for the public preview video.
+- 2026-12-27: Successfully submitted Assignment 2 to Kaggle, achieving a Public Score of 0.31493 and Private Score of 0.28425.
+- 2026-12-27: Documented the final model improvements and official competition results.
 ## Kaggle submission status
 
 The Assignment 1 notebook was successfully submitted to the **MABe Challenge – Social Action Recognition in Mice** as a late submission.
@@ -299,3 +322,11 @@ Evidence: `submissions/kaggle_score_assignment1.png`.
 Course requirements are documented in the [official CENG313 project guide](https://github.com/ceng313-2026/.github/blob/main/profile/README.md).
 
 The Assignment 1 notebook embeds src/utils.py, src/data.py and src/models.py in that order, omitting relative imports because the cells share one namespace. Keep the embedded code in sync when changing the modules.
+
+### Assignment 2 submission
+
+| Submission                      | Public Score | Private Score |           Status           |
+|---------------------------------|-------------:|--------------:|----------------------------|
+| GROUP19 Assignment2 - Version 2 | 0.31493      | 0.28425       | Succeeded (after deadline) |
+
+Evidence: [Assignment 2 score screenshot](submissions/kaggle_score_assignment2.png).
