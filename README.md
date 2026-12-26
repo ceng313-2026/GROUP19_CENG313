@@ -149,6 +149,32 @@ Feature extraction was examined on video 705948978, containing four tracked mice
 
 The nose-to-neck distance had 86.25% missing values in this example. Missing landmark measurements vary across body parts, and unusually high speed and acceleration values indicate limitations in tracking quality. These observations describe the selected example, not the entire dataset.
 
+### Model training
+
+Two classification approaches were trained using the same
+sampled training data: Random Forest with five baseline
+features and Histogram Gradient Boosting with 35 extended
+features.
+
+| Model | Features | Classifiers |
+|---|---:|---:|
+| Random Forest | 5 | 37 |
+| Histogram Gradient Boosting | 35 | 37 |
+
+The training data was collected from 511 annotated videos.
+
+| Training samples | Count |
+|---|---:|
+| Positive | 229,085 |
+| Negative | 402,327 |
+| Total | 631,412 |
+
+Both approaches use class balancing to address the unequal
+distribution of positive and negative samples.
+
+Feature collection and model training took approximately
+9.69 minutes on the Kaggle CPU runtime.
+
 ### Environment and execution
 
 The Assignment 2 notebook supports Kaggle, Google Colab and local Jupyter. The official MABe dataset is the input. On Kaggle, the competition data is attached to a CPU runtime (Accelerator: None, Internet: Off). In Colab, the dataset is downloaded with the `KAGGLE_API_TOKEN` secret or located through `MABE_DATA_DIR`. Local execution uses the packages in `requirements.txt` and the data directory.
@@ -203,6 +229,10 @@ The Assignment 2 notebook has been tested using synthetic tracking and annotatio
 - 2026-12-26: Calculated temporal movement statistics over 0.25-second and 1-second windows.
 - 2026-12-26: Analyzed feature availability and missing values using a four-mouse recording.
 - 2026-12-26: Verified feature extraction and visualizations in Kaggle.
+- 2026-12-26: Collected 631,412 training samples from 511 annotated videos.
+- 2026-12-26: Trained 37 Random Forest classifiers using five baseline features.
+- 2026-12-26: Trained 37 Histogram Gradient Boosting classifiers using 35 extended features.
+- 2026-12-26: Analyzed positive and negative training sample distributions across all behavior categories.
 ## Kaggle submission status
 
 The Assignment 1 notebook was successfully submitted to the **MABe Challenge – Social Action Recognition in Mice** as a late submission.
