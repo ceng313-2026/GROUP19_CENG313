@@ -307,3 +307,96 @@ def interval_labels(frames, intervals):
         changes[left] += 1
         changes[right] -= 1
     return changes[:-1].cumsum() > 0
+
+
+# Assignment 2: pose and temporal features; Assignment 1 API is unchanged.
+POSE_PARTS = ("nose", "neck", "tail_base", "body_center")
+EXTRA_FEATURES = [
+    "agent_acceleration", "target_acceleration", "relative_speed",
+    "agent_body_length", "target_body_length", "nose_nose", "nose_neck",
+    "nose_tail", "target_nose_agent_tail", "agent_facing_target", "target_facing_agent",
+    "heading_alignment", "agent_radial_speed", "target_radial_speed",
+]
+for _window in ("short", "long"):
+    for _column in ("distance", "agent_speed", "target_speed", "closing_speed"):
+        EXTRA_FEATURES += [f"{_column}_{_window}_mean", f"{_column}_{_window}_std"]
+SOLUTION_FEATURES = PAIR_FEATURES + EXTRA_FEATURES
+
+
+def _safe_rate(value, default):
+    return float(value) if pd.notna(value) and np.isfinite(value) and value > 0 else default
+
+
+def solution_video_features(tracking, scale, fps):
+    """Keep the original centroid features and add optional anatomical landmarks."""
+    scale, fps = _safe_rate(scale, 1.), _safe_rate(fps, 30.)
+    mice = video_features(tracking, scale, fps)
+    pose = tracking.loc[tracking.bodypart.isin(POSE_PARTS), TRACK_COLUMNS].copy()
+    pose["mouse_id"] = pose.mouse_id.map({v: mouse_name(v) for v in pose.mouse_id.dropna().unique()})
+    xy = pose[["x", "y"]].apply(pd.to_numeric, errors="coerce")
+    pose[["x", "y"]] = xy.where(np.isfinite(xy).all(axis=1) & xy.ne(0).any(axis=1)) / scale
+    pose = pose.dropna(subset=["mouse_id", "video_frame", "x", "y"])
+    pose = pose.drop_duplicates(["mouse_id", "video_frame", "bodypart"])
+    for name, center in mice.items():
+        wide = pose.loc[pose.mouse_id.eq(name)].pivot(
+            index="video_frame", columns="bodypart", values=["x", "y"]
+        )
+        for part in POSE_PARTS:
+            for axis in ("x", "y"):
+                center[f"{part}_{axis}"] = (
+                    wide[(axis, part)].reindex(center.index) if (axis, part) in wide
+                    else np.nan
+                )
+        dt = center.index.to_series().diff() / fps
+        center["vx"] = center.x.diff() / dt
+        center["vy"] = center.y.diff() / dt
+        center["acceleration"] = center.speed.diff() / dt
+        # Do not estimate instantaneous motion over long tracking gaps.
+        center.loc[dt > 2 / fps, ["vx", "vy", "acceleration"]] = np.nan
+    return mice
+
+
+def solution_pair_features(mice, agent, target, fps):
+    """Features for directed pairs and self behavior, in cm and seconds."""
+    fps = _safe_rate(fps, 30.)
+    first, second = mice[agent].align(mice[agent if target == "self" else target],
+                                       join="inner", axis=0)
+    f = pair_features(mice, agent, target, fps)
+    def point(df, part):
+        return df[f"{part}_x"], df[f"{part}_y"]
+    def vec(p, q):
+        return p[0] - q[0], p[1] - q[1]
+    def norm(v):
+        return np.hypot(*v)
+    def cosine(a, b):
+        return (a[0]*b[0] + a[1]*b[1]) / (norm(a)*norm(b)).replace(0, np.nan)
+    a_n, b_n = point(first, "nose"), point(second, "nose")
+    a_t, b_t = point(first, "tail_base"), point(second, "tail_base")
+    a_h, b_h = vec(a_n, a_t), vec(b_n, b_t)
+    direction = (second.x - first.x, second.y - first.y)
+    f["agent_acceleration"] = first.acceleration
+    f["target_acceleration"] = second.acceleration
+    f["relative_speed"] = norm((first.vx-second.vx, first.vy-second.vy))
+    f["agent_body_length"], f["target_body_length"] = norm(a_h), norm(b_h)
+    f["nose_nose"] = norm(vec(a_n, b_n))
+    f["nose_neck"] = norm(vec(a_n, point(second, "neck")))
+    f["nose_tail"] = norm(vec(a_n, b_t))
+    f["target_nose_agent_tail"] = norm(vec(b_n, a_t))
+    f["agent_facing_target"] = cosine(a_h, direction)
+    f["target_facing_agent"] = cosine(b_h, (-direction[0], -direction[1]))
+    f["heading_alignment"] = cosine(a_h, b_h)
+    for role, mouse in (("agent", first), ("target", second)):
+        f[f"{role}_radial_speed"] = ((mouse.vx * direction[0] + mouse.vy * direction[1])
+                                             / norm(direction).replace(0, np.nan))
+    # Time-based trailing windows do not use a frame count fixed to one laboratory's FPS.
+    # A gap longer than the window resets the window automatically.
+    times = pd.to_timedelta(f.index.to_numpy(dtype="float64") / fps, unit="s")
+    for name, seconds in (("short", .25), ("long", 1.0)):
+        columns = ["distance", "agent_speed", "target_speed", "closing_speed"]
+        window = pd.DataFrame(f[columns].to_numpy(), index=times).rolling(
+            pd.Timedelta(seconds=seconds), min_periods=1)
+        means, stds = window.mean().to_numpy(), window.std(ddof=0).to_numpy()
+        for i, column in enumerate(columns):
+            f[f"{column}_{name}_mean"] = means[:, i]
+            f[f"{column}_{name}_std"] = stds[:, i]
+    return f[SOLUTION_FEATURES].replace([np.inf, -np.inf], np.nan).astype("float32")

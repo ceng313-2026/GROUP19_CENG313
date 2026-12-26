@@ -318,6 +318,7 @@ def generate_submission(root, output):
 
 
 # Assignment 2 reusable functions
+from .data import PAIR_FEATURES, SOLUTION_FEATURES, solution_video_features, solution_pair_features
 
 def solution_split(records, seed=42):
     """Separate fit, calibration and untouched evaluation by video within each lab."""
@@ -342,3 +343,9 @@ def solution_split(records, seed=42):
 
 def solution_action_set(records):
     return {a for row in records for _, _, a in parse_behaviors(row.behaviors_labeled)}
+
+
+def solution_video(root, folder, row):
+    path = Path(root) / folder / row.lab_id / f"{row.video_id}.parquet"
+    return solution_video_features(pd.read_parquet(path, columns=TRACK_COLUMNS),
+                                  row.pix_per_cm_approx, row.frames_per_second)
