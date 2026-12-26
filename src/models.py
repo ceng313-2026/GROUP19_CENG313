@@ -319,6 +319,9 @@ def generate_submission(root, output):
 
 # Assignment 2 reusable functions
 from .data import PAIR_FEATURES, SOLUTION_FEATURES, solution_video_features, solution_pair_features
+from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.utils.class_weight import compute_sample_weight
+from threadpoolctl import threadpool_limits
 
 def solution_split(records, seed=42):
     """Separate fit, calibration and untouched evaluation by video within each lab."""
@@ -349,3 +352,62 @@ def solution_video(root, folder, row):
     path = Path(root) / folder / row.lab_id / f"{row.video_id}.parquet"
     return solution_video_features(pd.read_parquet(path, columns=TRACK_COLUMNS),
                                   row.pix_per_cm_approx, row.frames_per_second)
+
+
+def solution_quotas(records, actions, budget=24000):
+    counts = Counter(a for r in records for _, _, a in parse_behaviors(r.behaviors_labeled))
+    return {a: min(500, max(4, budget // max(1, counts[a]))) for a in actions}
+
+
+def solution_sample_pair(samples, features, actions, events, agent, target, quotas, rng):
+    frames = features.index.to_numpy()
+    if not len(frames):
+        return
+    matrix = features.to_numpy(dtype="float32")
+    for action in actions:
+        labels = interval_labels(frames, events.get((agent, target, action), []))
+        for positive in (False, True):
+            choices = np.flatnonzero(labels == positive)
+            if len(choices):
+                idx = rng.choice(choices, min(quotas[action], len(choices)), replace=False)
+                samples[action].append((matrix[idx].copy(), np.full(len(idx), positive, dtype="uint8")))
+
+
+def solution_training_samples(records, root, actions, quotas, seed=42):
+    samples = defaultdict(list)
+    rng = np.random.default_rng(seed)
+    for index, row in enumerate(records, 1):
+        if solution_action_set([row]) & actions:
+            mice = solution_video(root, "train_tracking", row)
+            events = annotation_events(Path(root) / "train_annotation" / row.lab_id / f"{row.video_id}.parquet")
+            for (agent, target), pair_actions in allowed_pairs(row, mice, actions).items():
+                features = solution_pair_features(mice, agent, target, row.frames_per_second)
+                solution_sample_pair(samples, features, pair_actions, events, agent, target, quotas, rng)
+        if index % 25 == 0 or index == len(records):
+            print(f"Training features: {index}/{len(records)} videos", flush=True)
+    return samples
+
+
+def solution_fit(samples, kind, seed=42):
+    """Same sampled rows for the old RF and new gradient-boosted trees."""
+    models = {}
+    for action, batches in sorted(samples.items()):
+        X = np.concatenate([x for x, _ in batches])
+        y = np.concatenate([y for _, y in batches])
+        if np.unique(y).size < 2:
+            continue
+        if kind == "baseline":
+            model = RandomForestClassifier(n_estimators=80, max_depth=12, min_samples_leaf=20,
+                                          class_weight="balanced_subsample", random_state=seed, n_jobs=4)
+            model.fit(X[:, :len(PAIR_FEATURES)], y)
+        elif kind == "enhanced":
+            model = HistGradientBoostingClassifier(max_iter=120, learning_rate=.08,
+                      max_leaf_nodes=31, min_samples_leaf=25, l2_regularization=1.,
+                      early_stopping=False, random_state=seed)
+            with threadpool_limits(limits=4):
+                model.fit(X, y, sample_weight=compute_sample_weight("balanced", y))
+        else:
+            raise ValueError(kind)
+        models[action] = model
+    print(f"{kind}: {len(models)} classifiers", flush=True)
+    return models
