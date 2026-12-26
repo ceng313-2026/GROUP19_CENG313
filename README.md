@@ -186,6 +186,10 @@ The Assignment 2 notebook has been tested using synthetic tracking and annotatio
 - 2026-11-13: Added offline Kaggle execution and automatic Colab setup to the original Assignment 1 notebook.
 - 2026-11-13: Replaced the annotation-prior submission with supervised action models shared with Assignment 1 and added held-out behavior evaluation.
 - 2026-11-13: Successfully submitted Assignment 1 to Kaggle as a late submission, achieving a Public Score of 0.19871 and Private Score of 0.18551.
+- 2026-12-26: Started Assignment 2 using the Assignment 1 baseline.
+- 2026-12-26: Analyzed the coverage of 847 annotated videos and 37 behavior categories.
+- 2026-12-26: Created laboratory-based training, calibration, and evaluation splits containing 511, 168, and 168 videos, respectively.
+- 2026-12-26: Verified data preparation and split distributions in Kaggle.
 ## Kaggle submission status
 
 The Assignment 1 notebook was successfully submitted to the **MABe Challenge – Social Action Recognition in Mice** as a late submission.
