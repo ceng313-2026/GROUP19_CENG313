@@ -317,14 +317,16 @@ def generate_submission(root, output):
     return submission
 
 
-# Assignment 2 reusable functions
-from .data import PAIR_FEATURES, SOLUTION_FEATURES, solution_video_features, solution_pair_features
+# Assignment 2: comparable supervised experiments and calibrated interval inference.
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.utils.class_weight import compute_sample_weight
 from threadpoolctl import threadpool_limits
-from .utils import solution_prediction_grid, clean_short_runs
+from .data import PAIR_FEATURES, SOLUTION_FEATURES, solution_video_features, solution_pair_features
+from .utils import solution_prediction_grid, clean_short_runs, validate_solution_submission
+
 SOLUTION_THRESHOLDS = np.array([.15, .25, .35, .45, .50, .55, .65, .75, .85, .95])
 SOLUTION_MIN_SECONDS = (0., .10, .20)
+
 
 def solution_split(records, seed=42):
     """Separate fit, calibration and untouched evaluation by video within each lab."""
@@ -347,14 +349,14 @@ def solution_split(records, seed=42):
     return fit, calibration, evaluation
 
 
-def solution_action_set(records):
-    return {a for row in records for _, _, a in parse_behaviors(row.behaviors_labeled)}
-
-
 def solution_video(root, folder, row):
     path = Path(root) / folder / row.lab_id / f"{row.video_id}.parquet"
     return solution_video_features(pd.read_parquet(path, columns=TRACK_COLUMNS),
                                   row.pix_per_cm_approx, row.frames_per_second)
+
+
+def solution_action_set(records):
+    return {a for row in records for _, _, a in parse_behaviors(row.behaviors_labeled)}
 
 
 def solution_quotas(records, actions, budget=24000):
@@ -516,3 +518,30 @@ def solution_evaluate(records, root, actions, models_by_kind, settings_by_kind=N
         ti, mi = order[0]
         settings[action] = (float(SOLUTION_THRESHOLDS[ti]), float(SOLUTION_MIN_SECONDS[mi]))
     return {kind: solution_report(counts) for kind, counts in all_counts.items()}, settings, samples
+
+
+def solution_submission(root, test, models, settings, output, kind="enhanced"):
+    """Infer on the runtime test set; no fixed video ID or preview-dependent labels."""
+    root, output = Path(root), Path(output)
+    if test.video_id.duplicated().any():
+        raise ValueError("Duplicate test video IDs")
+    events = []
+    for row in test.itertuples(index=False):
+        fps = float(row.frames_per_second) if pd.notna(row.frames_per_second) and row.frames_per_second > 0 else 30.
+        mice = solution_video(root, "test_tracking", row)
+        for (agent, target), actions in allowed_pairs(row, mice, models).items():
+            f = solution_pair_features(mice, agent, target, fps)
+            frames = f.index.to_numpy()
+            if not len(frames):
+                continue
+            probs = solution_probabilities(f, actions, models, kind, fps)
+            labels = solution_decode(probs, actions, frames, fps, settings)
+            for i, action in enumerate(actions):
+                for start, stop in consecutive_intervals(frames[labels == i]):
+                    events.append((int(row.video_id), agent, target, action, start, stop))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    events.sort(key=lambda e: (e[0], e[1], e[2], e[4]))
+    submission = save_submission(events, output)
+    validate_solution_submission(pd.read_csv(output), test, pd.read_csv(root/"sample_submission.csv", nrows=0).columns)
+    print(f"Validated {len(submission):,} submission intervals for {len(test)} test videos.")
+    return submission

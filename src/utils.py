@@ -64,6 +64,7 @@ def consecutive_intervals(frames):
     if len(frames):
         yield start, stop
 
+
 def solution_prediction_grid(frames, fps, target_hz=12):
     """Select regularly spaced rows and restart at every gap in tracking."""
     import numpy as np
@@ -78,6 +79,7 @@ def solution_prediction_grid(frames, fps, target_hz=12):
     inverse = np.searchsorted(chosen, np.arange(len(frames)), side="right") - 1
     return chosen, inverse
 
+
 def clean_short_runs(labels, frames, minimum):
     """Drop short non-background runs; never bridge missing tracking frames."""
     import numpy as np
@@ -91,3 +93,25 @@ def clean_short_runs(labels, frames, minimum):
     bad = (labels[boundaries[:-1]] >= 0) & (lengths < minimum)
     labels[np.repeat(bad, lengths)] = -1
     return labels
+
+
+def validate_solution_submission(submission, test, sample_columns):
+    """Validate schema, label scope, integer intervals and within-pair exclusivity."""
+    import numpy as np
+    if list(sample_columns) != SUBMISSION_COLUMNS or list(submission.columns) != SUBMISSION_COLUMNS:
+        raise ValueError("Unexpected submission header")
+    if submission.isna().any().any() or not np.array_equal(submission.row_id, np.arange(len(submission))):
+        raise ValueError("Invalid row IDs or missing values")
+    allowed = {int(row.video_id): parse_behaviors(row.behaviors_labeled)
+               for row in test.itertuples(index=False)}
+    integer_columns = ["row_id", "video_id", "start_frame", "stop_frame"]
+    if len(submission) and not all(pd.api.types.is_integer_dtype(submission[c]) for c in integer_columns):
+        raise ValueError("Expected integer IDs and frame indices")
+    for (video, agent, target), rows in submission.groupby(
+            ["video_id", "agent_id", "target_id"], sort=False):
+        rows = rows.sort_values("start_frame")
+        starts, stops = rows.start_frame.to_numpy(), rows.stop_frame.to_numpy()
+        if (starts < 0).any() or (starts >= stops).any() or (starts[1:] < stops[:-1]).any():
+            raise ValueError("Invalid or overlapping intervals")
+        if any((agent, target, action) not in allowed.get(int(video), set()) for action in rows.action):
+            raise ValueError("Prediction outside metadata labeling scope")
