@@ -30,3 +30,7 @@ kaggle.json
 Thumbs.db
 .vscode/
 .idea/
+
+# Assignment 2 runtime output
+_group19_assignment2_modules/
+submission.csv

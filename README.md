@@ -117,7 +117,44 @@ The notebook embeds exact copies of `src/__init__.py`, `src/data.py`, `src/model
 
 The historical baseline considers one directed social behavior and does not cover the full multi-behavior Kaggle prediction task. The frame-level samples are also temporally correlated within each video.
 
-Assignment 2 will build upon this repository with improved modeling approaches, additional experiments, and comparisons against the Assignment 1 baseline.
+Assignment 2 uses independent video partitions to extend the competition-wide baseline.
+
+## Assignment 2 – Improved Solution
+
+The analysis establishes the annotated data coverage and laboratory-level video partitions for multi-behavior learning.
+
+### Data preparation
+
+Only videos with both tracking and annotation files are eligible for supervised learning. Entire videos are partitioned within each laboratory into training, calibration and independent evaluation sets using a fixed random seed (42). Laboratories with few eligible videos may not contribute to all three sets. The use of independent videos prevents frames from the same recording from appearing in different sets. Counts by laboratory and declared behavior describe the coverage of the training data.
+
+The supervised dataset contains 847 annotated videos
+covering 37 behavior categories.
+
+| Split | Videos |
+|---|---:|
+| Training | 511 |
+| Calibration | 168 |
+| Evaluation | 168 |
+| Total | 847 |
+
+CalMS21_supplemental is the largest annotated source,
+with 297 videos. The distribution of available annotations
+differs across laboratories and behavior categories.
+
+### Environment and execution
+
+The Assignment 2 notebook supports Kaggle, Google Colab and local Jupyter. The official MABe dataset is the input. On Kaggle, the competition data is attached to a CPU runtime (Accelerator: None, Internet: Off). In Colab, the dataset is downloaded with the `KAGGLE_API_TOKEN` secret or located through `MABE_DATA_DIR`. Local execution uses the packages in `requirements.txt` and the data directory.
+
+The source modules embedded in the notebook match the accompanying `src/` files.
+
+### Results
+
+| Assignment | Public score | Private score | Status |
+|---|---:|---:|---|
+| Assignment 1 | 0.19871 | 0.18551 | Successful late submission |
+| Assignment 2 | Pending | Pending | Not yet scored |
+
+The Assignment 2 notebook has been tested using synthetic tracking and annotation data. Performance on the official dataset is not yet verified. The initial Assignment 2 implementation and documentation were prepared with AI assistance.
 
 ## Progress Log
 - 2026-10-11: Created the GitHub repository and initialized the project.
