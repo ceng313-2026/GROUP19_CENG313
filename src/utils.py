@@ -63,3 +63,31 @@ def consecutive_intervals(frames):
         stop = frame + 1
     if len(frames):
         yield start, stop
+
+def solution_prediction_grid(frames, fps, target_hz=12):
+    """Select regularly spaced rows and restart at every gap in tracking."""
+    import numpy as np
+    frames = np.asarray(frames)
+    if not len(frames):
+        return np.empty(0, dtype=int), np.empty(0, dtype=int)
+    stride = max(1, int(np.ceil(fps / target_hz)))
+    previous_start = np.maximum.accumulate(
+        np.where(np.r_[True, np.diff(frames) != 1], np.arange(len(frames)), 0)
+    )
+    chosen = np.flatnonzero((np.arange(len(frames)) - previous_start) % stride == 0)
+    inverse = np.searchsorted(chosen, np.arange(len(frames)), side="right") - 1
+    return chosen, inverse
+
+def clean_short_runs(labels, frames, minimum):
+    """Drop short non-background runs; never bridge missing tracking frames."""
+    import numpy as np
+    labels = np.asarray(labels).copy()
+    if len(labels) == 0:
+        return labels
+    boundaries = np.r_[0, np.flatnonzero(
+        (labels[1:] != labels[:-1]) | (np.diff(frames) != 1)
+    ) + 1, len(labels)]
+    lengths = np.diff(boundaries)
+    bad = (labels[boundaries[:-1]] >= 0) & (lengths < minimum)
+    labels[np.repeat(bad, lengths)] = -1
+    return labels

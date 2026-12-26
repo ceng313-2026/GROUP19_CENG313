@@ -322,6 +322,9 @@ from .data import PAIR_FEATURES, SOLUTION_FEATURES, solution_video_features, sol
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.utils.class_weight import compute_sample_weight
 from threadpoolctl import threadpool_limits
+from .utils import solution_prediction_grid, clean_short_runs
+SOLUTION_THRESHOLDS = np.array([.15, .25, .35, .45, .50, .55, .65, .75, .85, .95])
+SOLUTION_MIN_SECONDS = (0., .10, .20)
 
 def solution_split(records, seed=42):
     """Separate fit, calibration and untouched evaluation by video within each lab."""
@@ -411,3 +414,105 @@ def solution_fit(samples, kind, seed=42):
         models[action] = model
     print(f"{kind}: {len(models)} classifiers", flush=True)
     return models
+
+
+def solution_probabilities(features, actions, models, kind, fps):
+    frames = features.index.to_numpy()
+    chosen, inverse = solution_prediction_grid(frames, fps)
+    if not len(chosen):
+        return np.zeros((0, len(actions)), dtype="float32")
+    matrix = features.iloc[chosen].to_numpy(dtype="float32")
+    if kind == "baseline":
+        matrix = matrix[:, :len(PAIR_FEATURES)]
+    probs = np.zeros((len(chosen), len(actions)), dtype="float32")
+    with threadpool_limits(limits=4):
+        for i, action in enumerate(actions):
+            if action in models:
+                probs[:, i] = models[action].predict_proba(matrix)[:, 1]
+    return probs[inverse]
+
+
+def solution_decode(probabilities, actions, frames, fps, settings):
+    """Choose one allowed action per directed pair; use calibrated confidence."""
+    thresholds = np.array([settings.get(a, (.5, 0.))[0] for a in actions])
+    margins = probabilities - thresholds
+    winner = margins.argmax(axis=1)
+    winner[margins.max(axis=1) < 0] = -1
+    # Filter short events using each action's calibrated minimum duration.
+    if len(winner):
+        boundaries = np.r_[0, np.flatnonzero((winner[1:] != winner[:-1]) |
+                            (np.diff(frames) != 1)) + 1, len(winner)]
+        for first, stop in zip(boundaries[:-1], boundaries[1:]):
+            label = winner[first]
+            if label >= 0 and stop-first < max(1, round(fps * settings.get(actions[label], (.5, 0.))[1])):
+                winner[first:stop] = -1
+    return winner
+
+
+def _solution_f1(count):
+    tp, actual, predicted = count
+    return 2*tp/(actual+predicted) if actual+predicted else np.nan
+
+
+def solution_report(counts):
+    return pd.DataFrame([(lab, action, int(c[0]), int(c[1]), int(c[2]), _solution_f1(c))
+                         for (lab, action), c in sorted(counts.items())],
+                        columns=["lab_id", "action", "true_positive", "positive_frames",
+                                 "predicted_frames", "frame_f1"])
+
+
+def solution_macro(report):
+    """Local proxy: mean action F1 per lab, then mean over labs with support."""
+    supported = report[report.positive_frames.gt(0)]
+    return float(supported.groupby("lab_id").frame_f1.mean().mean()) if len(supported) else float("nan")
+
+
+def solution_evaluate(records, root, actions, models_by_kind, settings_by_kind=None,
+                      tune=False, quotas=None, sample_seed=43):
+    """Full observed-frame metrics, with scores computed on an up-to-12 Hz grid.
+    Calibration searches independent binary masks; held-out evaluation uses joint decoding.
+    """
+    settings_by_kind = settings_by_kind or {}
+    all_counts = {kind: defaultdict(lambda: np.zeros(3, dtype="int64")) for kind in models_by_kind}
+    grid = defaultdict(lambda: np.zeros((len(SOLUTION_THRESHOLDS), len(SOLUTION_MIN_SECONDS), 3), dtype="int64"))
+    samples = defaultdict(list)
+    rng = np.random.default_rng(sample_seed)
+    for index, row in enumerate(records, 1):
+        if not solution_action_set([row]) & actions:
+            continue
+        fps = float(row.frames_per_second) if pd.notna(row.frames_per_second) and row.frames_per_second > 0 else 30.
+        mice = solution_video(root, "train_tracking", row)
+        truth = annotation_events(Path(root) / "train_annotation" / row.lab_id / f"{row.video_id}.parquet")
+        for (agent, target), pair_actions in allowed_pairs(row, mice, actions).items():
+            f = solution_pair_features(mice, agent, target, fps)
+            frames = f.index.to_numpy()
+            if not len(frames):
+                continue
+            actual = np.column_stack([interval_labels(frames, truth.get((agent,target,a), [])) for a in pair_actions])
+            if quotas is not None:
+                solution_sample_pair(samples, f, pair_actions, truth, agent, target, quotas, rng)
+            for kind, models in models_by_kind.items():
+                probs = solution_probabilities(f, pair_actions, models, kind, fps)
+                labels = solution_decode(probs, pair_actions, frames, fps, settings_by_kind.get(kind, {}))
+                for i, action in enumerate(pair_actions):
+                    prediction = labels == i
+                    all_counts[kind][row.lab_id, action] += [(actual[:,i] & prediction).sum(), actual[:,i].sum(), prediction.sum()]
+                    if tune and kind == "enhanced" and action in models:
+                        for ti, threshold in enumerate(SOLUTION_THRESHOLDS):
+                            mask = probs[:,i] >= threshold
+                            for mi, minimum in enumerate(SOLUTION_MIN_SECONDS):
+                                filtered = mask if not minimum else clean_short_runs(
+                                    np.where(mask, 0, -1), frames, max(1, round(fps*minimum))) == 0
+                                grid[action][ti,mi] += [(actual[:,i] & filtered).sum(), actual[:,i].sum(), filtered.sum()]
+        if index % 10 == 0 or index == len(records):
+            print(f"{'Calibration' if tune else 'Evaluation'}: {index}/{len(records)} videos", flush=True)
+    settings = {}
+    for action, values in grid.items():
+        if values[0,0,1] == 0:
+            continue
+        score = 2 * values[:,:,0] / np.maximum(1, values[:,:,1] + values[:,:,2])
+        # Stable tie break: threshold closest to .5, then shortest minimum duration.
+        order = sorted(np.ndindex(score.shape), key=lambda p: (-score[p], abs(SOLUTION_THRESHOLDS[p[0]]-.5), p[1]))
+        ti, mi = order[0]
+        settings[action] = (float(SOLUTION_THRESHOLDS[ti]), float(SOLUTION_MIN_SECONDS[mi]))
+    return {kind: solution_report(counts) for kind, counts in all_counts.items()}, settings, samples
