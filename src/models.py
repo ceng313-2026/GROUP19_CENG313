@@ -315,3 +315,30 @@ def generate_submission(root, output):
         raise ValueError("Saved submission failed schema validation")
     print(f"Validated {len(saved):,} intervals for {saved.video_id.nunique()} of {len(test)} test videos.")
     return submission
+
+
+# Assignment 2 reusable functions
+
+def solution_split(records, seed=42):
+    """Separate fit, calibration and untouched evaluation by video within each lab."""
+    labs = defaultdict(list)
+    for row in records:
+        labs[row.lab_id].append(row)
+    rng = np.random.default_rng(seed)
+    fit, calibration, evaluation = [], [], []
+    for lab in sorted(labs):
+        rows = sorted(labs[lab], key=lambda r: r.video_id)
+        rows = [rows[i] for i in rng.permutation(len(rows))]
+        n = len(rows)
+        n_eval = min(n-1, max(1, round(.2*n))) if n >= 2 else 0
+        n_cal = min(n-n_eval-1, max(1, round(.2*n))) if n >= 3 else 0
+        evaluation.extend(rows[:n_eval])
+        calibration.extend(rows[n_eval:n_eval+n_cal])
+        fit.extend(rows[n_eval+n_cal:])
+    groups = [{(r.lab_id, r.video_id) for r in group} for group in (fit, calibration, evaluation)]
+    assert not (groups[0] & groups[1] or groups[0] & groups[2] or groups[1] & groups[2])
+    return fit, calibration, evaluation
+
+
+def solution_action_set(records):
+    return {a for row in records for _, _, a in parse_behaviors(row.behaviors_labeled)}
